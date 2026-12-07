@@ -345,15 +345,23 @@ def extract_text_from_rm_file(rm_file_path: Path) -> List[str]:
     Extract typed text from a .rm file using rmscene.
 
     This extracts text that was typed via Type Folio or on-screen keyboard.
-    Does NOT require OCR - text is stored natively in v6 .rm files.
+    Does NOT require OCR - text is stored natively in v6 .rm files. Each
+    paragraph carries the Markdown line prefix of its style ("# " title,
+    "- " bullet, "- [x] " checked box...), the same prefixes
+    ``remarkable_author`` accepts, so a page read then rewritten with
+    ``set_text`` keeps its styles. Blank paragraphs between others are kept
+    for the same reason; trailing ones are dropped.
     """
     try:
+        import io
+
         from rmscene import read_blocks
         from rmscene.scene_items import Text
-        from rmscene.text import TextDocument
 
-        with open(rm_file_path, "rb") as f:
-            blocks = list(read_blocks(f))
+        from remarkable_mcp.text_styles import markdown_lines, read_paragraph_styles
+
+        data = Path(rm_file_path).read_bytes()
+        blocks = list(read_blocks(io.BytesIO(data)))
 
         # The page's typed text lives on the RootTextBlock, not among the
         # root group's children (those are the ink layers), so scan the raw
@@ -365,11 +373,15 @@ def extract_text_from_rm_file(rm_file_path: Path) -> List[str]:
         if text_item is None:
             return []
 
-        # TextDocument resolves the CRDT character sequence into ordered,
-        # styled paragraphs; iterating Text.items directly yields CRDT ids
-        # and fragments in insertion order, not readable lines.
-        doc = TextDocument.from_scene_item(text_item)
-        return [line for line in (str(para).strip() for para in doc.contents) if line]
+        try:
+            styles = read_paragraph_styles(data)
+        except Exception:
+            logger.debug("Unreadable paragraph styles in %s", rm_file_path, exc_info=True)
+            styles = {}
+        lines = markdown_lines(text_item, styles)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        return lines
 
     except ImportError:
         return []  # rmscene not available
@@ -636,6 +648,16 @@ def _v6_group_offsets(blocks: list, anchor_pos: dict) -> dict:
     return offsets
 
 
+def ink_group_offsets(blocks: list) -> dict:
+    """Map each ink group to the ``(dx, dy)`` page translation the renderer applies.
+
+    Groups anchored to typed text store their ink relative to the anchor; the
+    offsets come from the same text layout estimate the canvas renders with.
+    """
+    _, _, anchor_pos = _v6_text_elements_with_bounds(blocks)
+    return _v6_group_offsets(blocks, anchor_pos)
+
+
 def _v6_paths_from_blocks(blocks: list, anchor_pos: Optional[dict] = None) -> Tuple[list, list]:
     """Build SVG ``<path>`` strings + a flat coordinate list from v6 blocks.
 
@@ -794,8 +816,11 @@ def _v6_text_svg_elements(blocks: list) -> list:
 
 
 # Special anchor CrdtIds the device uses for ink groups pinned to the page
-# itself rather than to a typed character: (0, 281474976710654) anchors at the
-# top of the text block, (0, 281474976710655) below its last line.
+# itself rather than to a typed character: (0, 281474976710654) before the
+# text, (0, 281474976710655) after it. Despite the names, a Paper Pro stores
+# ink under either one relative to the text block's top, not to its last line:
+# a stroke drawn at the page's bottom edge under four lines of text was stored
+# at y ~1670, which lands on the edge only with the top-of-text offset.
 _ANCHOR_TEXT_TOP = (0, 281474976710654)
 _ANCHOR_TEXT_BOTTOM = (0, 281474976710655)
 
@@ -807,8 +832,8 @@ def _v6_text_elements_with_bounds(blocks: list) -> Tuple[list, list, dict]:
     ``(x, y)`` extent points (in the page's stroke/screen units, center-origin
     X) so a content-cropped render can size its viewBox to include the text.
     ``anchor_pos`` maps text-character ``CrdtId``s (plus the special
-    top/bottom-of-text ids) to the page-space Y of the line holding that
-    character: ink groups anchored to a character must be translated by that Y
+    top/bottom-of-text ids) to the page-space baseline Y of the line holding
+    that character: ink groups anchored to a character must be translated by that Y
     (see :func:`_v6_paths_from_blocks`), which is how the device keeps
     handwriting positioned relative to text as the typed block reflows.
     Returns ``([], [], {})`` when the page has no typed text (the common case
@@ -870,20 +895,21 @@ def _v6_text_elements_with_bounds(blocks: list) -> Tuple[list, list, dict]:
     anchor_pos: dict = {}
     y_offset = _TEXT_TOP_Y * scale
     anchor_pos[CrdtId(*_ANCHOR_TEXT_TOP)] = pos_y + y_offset
+    anchor_pos[CrdtId(*_ANCHOR_TEXT_BOTTOM)] = pos_y + y_offset
     for para in doc.contents:
         style = para.style.value if getattr(para, "style", None) is not None else None
         line_height = line_heights.get(style, _TEXT_DEFAULT_LINE_HEIGHT) * scale
         size = font_sizes.get(style, _TEXT_DEFAULT_FONT_SIZE) * scale
         text = str(para).strip()
-        # Every character in this paragraph anchors ink at the paragraph's own
-        # Y (the running offset before this paragraph consumes its lines), the
-        # same reference point the device and the rmc exporter use.
-        para_anchor_y = pos_y + y_offset
+        # The device anchors ink at the baseline of the line holding the
+        # character. ``start_id`` is the newline ending the previous line, so
+        # it takes that line's baseline; this paragraph's characters take the
+        # baseline of its first line (wrapped continuation lines are ignored).
         try:
-            anchor_pos[para.start_id] = para_anchor_y
+            anchor_pos[para.start_id] = pos_y + y_offset
             for subpara in para.contents:
                 for char_id in getattr(subpara, "i", []) or []:
-                    anchor_pos[char_id] = para_anchor_y
+                    anchor_pos[char_id] = pos_y + y_offset + line_height
         except Exception:
             pass
         if not text:
@@ -910,7 +936,6 @@ def _v6_text_elements_with_bounds(blocks: list) -> Tuple[list, list, dict]:
                 est_width = min(est_width, box_width)
             coords.append((pos_x, baseline - size))
             coords.append((pos_x + est_width, baseline + size * 0.3))
-    anchor_pos[CrdtId(*_ANCHOR_TEXT_BOTTOM)] = pos_y + y_offset
     return elements, coords, anchor_pos
 
 
@@ -1442,7 +1467,7 @@ def render_page_full_page_from_document_zip(
     ``render_page_from_document_zip`` in two ways that matter for write-back:
 
     1. Pages are addressed by the ``.content`` cPages order — the SAME index
-       the write tool (``_page_ids_from_content``) uses — so "page N" means the
+       the write tool (``notebooks.page_ids_from_content``) uses — so "page N" means the
        same page in the viewer and the writer even when blank pages (which may
        have no ``.rm`` file) are present.
     2. The page is rendered full-bleed using its own ``SceneInfo.paper_size``,
@@ -2079,6 +2104,11 @@ def extract_text_from_document_zip(
     Returns:
         {
             "typed_text": [...],      # From rmscene parsing (list of strings)
+            "typed_pages": [           # The rmscene part of typed_text, per page
+                {"page": int,          # 1-based page number
+                 "page_id": str,
+                 "lines": [str]},      # paragraphs with style prefixes
+            ],
             "highlights": [...],       # Highlighted text (GlyphRange + legacy JSON)
             "handwritten_text": [...], # From OCR (if enabled) - one per page, in order
             "pages": int,
@@ -2105,6 +2135,7 @@ def extract_text_from_document_zip(
 
     result: Dict[str, Any] = {
         "typed_text": [],
+        "typed_pages": [],
         "highlights": [],
         "handwritten_text": None,
         "pages": 0,
@@ -2162,17 +2193,28 @@ def extract_text_from_document_zip(
 
         result["pages"] = len(page_order) or len(rm_files)
 
-        # Extract typed text from .rm files using rmscene
-        for rm_file in rm_files:
+        page_pos = {pid: i for i, pid in enumerate(page_order)}
+
+        # Extract typed text from .rm files using rmscene, per real page number
+        # so a reader can edit one page's text with remarkable_author set_text.
+        for order_pos, rm_file in enumerate(rm_files):
             text_lines = extract_text_from_rm_file(rm_file)
+            if text_lines:
+                result["typed_pages"].append(
+                    {
+                        "page": page_pos.get(rm_file.stem, order_pos) + 1,
+                        "page_id": rm_file.stem,
+                        "lines": text_lines,
+                    }
+                )
             result["typed_text"].extend(text_lines)
+        result["typed_pages"].sort(key=lambda t: t["page"])
 
         # Extract per-page text highlights (GlyphRange items) and note-presence
         # from the .rm files, indexed by real page number. This powers "show only
         # the annotated pages / the highlighted text" without paging through the
         # whole document. (The legacy .highlights JSON scanned below only covers
         # older firmware exports.)
-        page_pos = {pid: i for i, pid in enumerate(page_order)}
         for order_pos, rm_file in enumerate(rm_files):
             page_num = page_pos.get(rm_file.stem, order_pos) + 1
             page_highlights, has_strokes = _extract_page_annotations(rm_file)
