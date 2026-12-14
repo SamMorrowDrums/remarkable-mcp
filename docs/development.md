@@ -69,11 +69,16 @@ Tests use `pytest-asyncio` for async testing. All async tests use the `@pytest.m
 
 Dependabot checks the `uv` and `github-actions` ecosystems weekly. Keep dependency
 bounds in `pyproject.toml` and the resolved versions in `uv.lock` in sync, within the
-MCP SDK's `<3` and PyMuPDF's `<2` compatibility boundaries.
+MCP SDK's `<3` and `pymupdf-lite`'s `<3` compatibility boundaries.
 
 Python 3.11+ is required because Pillow 13, which carries security fixes that 12.x
-does not, does not support Python 3.10. PyMuPDF 2.x is deferred until it has been
-reviewed, because it adds several heavy dependencies (including onnxruntime and numpy).
+does not, does not support Python 3.10. PyMuPDF is installed via the
+`pymupdf-lite` distribution, which provides the same `pymupdf` module as `pymupdf`
+but without the dependencies that the full `pymupdf` 2.x distribution requires
+(onnxruntime, numpy, networkx, pymupdf-layout and pymupdf4llm). onnxruntime has no
+sdist and no Intel macOS, musl or win32 wheels, so the full distribution would drop
+platforms that `pymupdf-lite` still supports. Do not switch back to `pymupdf` unless
+those dependencies become optional.
 
 ```bash
 uv lock --upgrade
@@ -200,7 +205,7 @@ The workflow automatically:
 | `requests` | HTTP client for reMarkable Cloud API |
 | system `ssh` and `scp` | Direct tablet access; `sshpass` is optional for password auth |
 | `rmscene` | Native .rm file parser for text extraction |
-| `pymupdf` | PDF text extraction, Cairo-free SVG/PDF rendering, and Markdown PDF generation |
+| `pymupdf-lite` | PyMuPDF (`import pymupdf`): PDF text extraction, Cairo-free SVG/PDF rendering, and Markdown PDF generation |
 | `markdown-it-py` | Safe Markdown-to-HTML parsing for PDF writeback |
 | `ebooklib` | EPUB text extraction |
 | `pytesseract` | OCR fallback |
