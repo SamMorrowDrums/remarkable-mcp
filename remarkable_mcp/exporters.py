@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable, Iterator, Literal, Optional
 
-import fitz
+import pymupdf
 from PIL import Image
 
 from remarkable_mcp.extract import (
@@ -109,7 +109,7 @@ def write_native_pdf_export(
     if not pdf_bytes.lstrip().startswith(b"%PDF"):
         raise ValueError("Native PDF export did not contain PDF data")
 
-    with fitz.open(stream=pdf_bytes, filetype="pdf") as document:
+    with pymupdf.open(stream=pdf_bytes, filetype="pdf") as document:
         page_count = len(document)
         if page_count == 0:
             raise ValueError("Native PDF export has no pages")
@@ -135,7 +135,7 @@ def write_rendered_pdf_export(
     pages: Iterable[RenderedPage],
 ) -> ExportBuildResult:
     """Assemble ordered rendered pages, retaining failed ordinals as placeholders."""
-    output = fitz.open()
+    output = pymupdf.open()
     failed_pages: list[int] = []
     warnings: list[str] = []
     expected_page = 1
@@ -185,7 +185,7 @@ def write_rendered_pdf_export(
             margin = max(6.0, min(36.0, previous_size[0] * 0.08, previous_size[1] * 0.08))
             font_size = max(6.0, min(12.0, previous_size[0] / 30))
             remaining = page.insert_textbox(
-                fitz.Rect(
+                pymupdf.Rect(
                     margin,
                     margin,
                     previous_size[0] - margin,

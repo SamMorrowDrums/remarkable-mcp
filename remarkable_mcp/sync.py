@@ -1101,9 +1101,9 @@ class RemarkableClient:
         if ext != "pdf":
             return 0, []
         try:
-            import fitz
+            import pymupdf
 
-            with fitz.open(stream=content, filetype="pdf") as pdf:
+            with pymupdf.open(stream=content, filetype="pdf") as pdf:
                 count = pdf.page_count
             return count, [str(uuid.uuid4()) for _ in range(count)]
         except Exception as e:  # pragma: no cover - defensive; upload still proceeds

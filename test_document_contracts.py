@@ -43,9 +43,9 @@ def _extraction(
 
 
 def _pdf_bytes() -> bytes:
-    import fitz
+    import pymupdf
 
-    pdf = fitz.open()
+    pdf = pymupdf.open()
     pdf.new_page(width=445, height=594)
     pdf_bytes = pdf.tobytes()
     pdf.close()

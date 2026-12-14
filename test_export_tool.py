@@ -8,7 +8,7 @@ import zipfile
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-import fitz
+import pymupdf
 import pytest
 from mcp import types
 
@@ -28,7 +28,7 @@ def _document(name: str, doc_id: str = "doc-1"):
 
 
 def _pdf_bytes(pages: int = 2) -> bytes:
-    document = fitz.open()
+    document = pymupdf.open()
     for number in range(1, pages + 1):
         page = document.new_page(width=445, height=594)
         page.insert_text((40, 50), f"source page {number}")
@@ -133,7 +133,7 @@ class TestExportToolContract:
 
         resource = await mcp.read_resource(link.uri)
         assert resource[0].mime_type == "application/pdf"
-        with fitz.open(stream=resource[0].content, filetype="pdf") as exported:
+        with pymupdf.open(stream=resource[0].content, filetype="pdf") as exported:
             assert len(exported) == 2
             assert "stable-pdf-id" in exported.metadata["subject"]
             assert [page.get_text().strip() for page in exported] == [
@@ -189,7 +189,7 @@ class TestExportToolContract:
         assert data["pages"] == 1
         assert data["pdf_mode"] == "merged"
         resource = await mcp.read_resource(_resource_link(result).uri)
-        with fitz.open(stream=resource[0].content, filetype="pdf") as exported:
+        with pymupdf.open(stream=resource[0].content, filetype="pdf") as exported:
             assert len(exported) == 1
             assert exported[0].rect.width > 0
             assert exported[0].rect.height > 0
@@ -244,7 +244,7 @@ class TestExportToolContract:
             patch.object(tool_module, "get_rmapi", return_value=client),
             patch.object(tool_module, "get_file_type", return_value="pdf"),
             patch.object(
-                fitz.Page,
+                pymupdf.Page,
                 "insert_image",
                 side_effect=RuntimeError("synthetic insert_image failure"),
             ),
@@ -262,7 +262,7 @@ class TestExportToolContract:
         assert "synthetic insert_image failure" in "\n".join(data["warnings"])
 
         resource = await mcp.read_resource(link.uri)
-        with fitz.open(stream=resource[0].content, filetype="pdf") as exported:
+        with pymupdf.open(stream=resource[0].content, filetype="pdf") as exported:
             assert len(exported) == 1
             placeholder = exported[0].get_text()
             assert "Physical page 1 could not be rendered" in placeholder

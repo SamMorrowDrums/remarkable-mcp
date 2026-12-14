@@ -130,7 +130,7 @@ async def test_one_server_serves_modern_and_legacy_catalogs():
 )
 async def test_export_resource_link_works_in_both_protocol_eras(mode, expected_version):
     """Large export content stays behind a ResourceLink in both SDK2 modes."""
-    import fitz
+    import pymupdf
     from mcp import types
 
     from remarkable_mcp.export_resources import export_store
@@ -138,7 +138,7 @@ async def test_export_resource_link_works_in_both_protocol_eras(mode, expected_v
     document = _document("Protocol Export")
     api_client = Mock()
     api_client.get_meta_items.return_value = [document]
-    pdf = fitz.open()
+    pdf = pymupdf.open()
     pdf.new_page(width=200, height=300).insert_text((20, 30), "protocol export")
     api_client.download.return_value = pdf.tobytes()
     pdf.close()

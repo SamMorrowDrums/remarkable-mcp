@@ -1223,9 +1223,9 @@ class TestMergedRendering:
 
 def _make_synthetic_pdf(pages: int = 2) -> bytes:
     """Build a small multi-page PDF in memory for fallback tests."""
-    import fitz
+    import pymupdf
 
-    doc = fitz.open()
+    doc = pymupdf.open()
     for _ in range(pages):
         # reMarkable-ish portrait page dimensions in points
         doc.new_page(width=445, height=594)
@@ -6436,7 +6436,7 @@ class TestFullPageRender:
         import json as _json
         import zipfile as _zip
 
-        import fitz
+        import pymupdf
         from PIL import Image
 
         from remarkable_mcp import extract
@@ -6444,7 +6444,7 @@ class TestFullPageRender:
 
         with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as archive_tmp:
             archive_path = Path(archive_tmp.name)
-        pdf_document = fitz.open()
+        pdf_document = pymupdf.open()
         pdf_document.new_page()
         pdf_bytes = pdf_document.tobytes()
         pdf_document.close()
