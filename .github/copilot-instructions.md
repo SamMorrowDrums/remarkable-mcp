@@ -183,7 +183,7 @@ def remarkable_example(param: str) -> str:
 - `mcp` - Model Context Protocol SDK
 - `requests` - HTTP client
 - `rmscene` - Native `.rm` parser
-- `pymupdf` - PDF and SVG rendering
+- `pymupdf-lite` - PyMuPDF (`import pymupdf`) for PDF and SVG rendering
 - `Pillow` - Image processing
 - `markdown-it-py` - Markdown parsing
 - `ebooklib` and `beautifulsoup4` - EPUB extraction
