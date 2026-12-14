@@ -296,10 +296,10 @@ def extract_text_from_pdf(pdf_path: Path) -> str:
     Returns the full text content of the PDF.
     """
     try:
-        import fitz  # PyMuPDF
+        import pymupdf
 
         text_parts = []
-        with fitz.open(pdf_path) as doc:
+        with pymupdf.open(pdf_path) as doc:
             for page_num, page in enumerate(doc, 1):
                 page_text = page.get_text()
                 if page_text.strip():
@@ -1046,7 +1046,7 @@ def _svg_string_to_png(
     import io
 
     try:
-        import fitz
+        import pymupdf
     except ImportError:
         logger.error(
             "SVG rasterization requires PyMuPDF. Reinstall remarkable-mcp so its "
@@ -1064,7 +1064,7 @@ def _svg_string_to_png(
 
     doc = None
     try:
-        doc = fitz.open(stream=svg.encode("utf-8"), filetype="svg")
+        doc = pymupdf.open(stream=svg.encode("utf-8"), filetype="svg")
         if len(doc) != 1:
             raise ValueError(f"expected one SVG page, found {len(doc)}")
 
@@ -1072,11 +1072,11 @@ def _svg_string_to_png(
         if page.rect.width <= 0 or page.rect.height <= 0:
             raise ValueError(f"SVG has invalid dimensions: {page.rect}")
 
-        matrix = fitz.Matrix(
+        matrix = pymupdf.Matrix(
             output_width / page.rect.width,
             output_height / page.rect.height,
         )
-        pixmap = page.get_pixmap(matrix=matrix, colorspace=fitz.csRGB, alpha=True)
+        pixmap = page.get_pixmap(matrix=matrix, colorspace=pymupdf.csRGB, alpha=True)
         png = pixmap.tobytes("png")
 
         from PIL import Image as PILImage
@@ -1634,7 +1634,7 @@ def _resolve_pdf_page_index(tmpdir_path: Path, page: int) -> Optional[int]:
 def _render_pdf_page_to_png(
     pdf_bytes: bytes, page_index: int, width: int, height: int
 ) -> Optional[bytes]:
-    """Rasterize a single PDF page to PNG bytes using PyMuPDF (fitz).
+    """Rasterize a single PDF page to PNG bytes using PyMuPDF.
 
     Args:
         pdf_bytes: Raw PDF file bytes
@@ -1646,16 +1646,16 @@ def _render_pdf_page_to_png(
         PNG image bytes, or None on failure
     """
     try:
-        import fitz
+        import pymupdf
 
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
         try:
             if page_index < 0 or page_index >= len(doc):
                 return None
 
             pdf_page = doc[page_index]
             # Scale to fill the target dimensions
-            mat = fitz.Matrix(width / pdf_page.rect.width, height / pdf_page.rect.height)
+            mat = pymupdf.Matrix(width / pdf_page.rect.width, height / pdf_page.rect.height)
             pix = pdf_page.get_pixmap(matrix=mat, alpha=False)
             return pix.tobytes("png")
         finally:
@@ -1685,7 +1685,7 @@ def render_tablet_pdf_page_to_png(
         PNG image bytes, or None on failure / out-of-range page.
     """
     try:
-        import fitz
+        import pymupdf
     except ImportError:
         return None
 
@@ -1693,12 +1693,12 @@ def render_tablet_pdf_page_to_png(
     # considers malformed; it still rasterizes them correctly, so suppress the
     # noisy non-fatal error output.
     try:
-        fitz.TOOLS.mupdf_display_errors(False)
+        pymupdf.TOOLS.mupdf_display_errors(False)
     except Exception:
         pass
 
     try:
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     except Exception:
         return None
 
@@ -1709,7 +1709,7 @@ def render_tablet_pdf_page_to_png(
         pdf_page = doc[index]
         longest_edge = max(pdf_page.rect.width, pdf_page.rect.height) or 1.0
         zoom = target_long_edge / longest_edge
-        pix = pdf_page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+        pix = pdf_page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         return pix.tobytes("png")
     except Exception:
         return None
@@ -1807,7 +1807,7 @@ def render_merged_page_from_extracted_document(
     """Render a merged page from an already extracted document archive."""
     import io
 
-    import fitz
+    import pymupdf
     from PIL import Image as PILImage
 
     # Find the PDF file in the extracted directory. If multiple are present
@@ -1834,7 +1834,7 @@ def render_merged_page_from_extracted_document(
     total_pages = len(_get_page_order(tmpdir_path)) or len(rm_files)
     if total_pages == 0:
         try:
-            with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf_document:
+            with pymupdf.open(stream=pdf_bytes, filetype="pdf") as pdf_document:
                 total_pages = len(pdf_document)
         except Exception:
             total_pages = 0
@@ -1869,7 +1869,7 @@ def render_merged_page_from_extracted_document(
 
     # Get PDF page dimensions to set annotation viewBox correctly
     try:
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
         try:
             if pdf_page_index >= len(doc):
                 return annotation_only("PDF page index out of range")

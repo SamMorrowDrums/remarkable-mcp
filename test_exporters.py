@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import fitz
+import pymupdf
 import pytest
 from PIL import Image
 
@@ -46,7 +46,7 @@ def _png(color: str, size: tuple[int, int] = (200, 300)) -> bytes:
 
 
 def _source_pdf() -> bytes:
-    document = fitz.open()
+    document = pymupdf.open()
     document.set_metadata({"author": "Original Author", "subject": "Original subject"})
     for text in ("first source page", "second source page"):
         page = document.new_page(width=200, height=300)
@@ -81,7 +81,7 @@ class TestPdfExporters:
         assert result.failed_pages == (2,)
         assert "synthetic render failure" in "\n".join(result.warnings)
 
-        with fitz.open(destination) as document:
+        with pymupdf.open(destination) as document:
             assert len(document) == 3
             assert document.metadata["title"] == "Project Notes"
             assert _metadata().document_id in document.metadata["subject"]
@@ -92,8 +92,8 @@ class TestPdfExporters:
             assert "Physical page 2 could not be" in placeholder
             assert "synthetic render failure" in placeholder
 
-            first = document[0].get_pixmap(matrix=fitz.Matrix(0.25, 0.25), alpha=False)
-            third = document[2].get_pixmap(matrix=fitz.Matrix(0.25, 0.25), alpha=False)
+            first = document[0].get_pixmap(matrix=pymupdf.Matrix(0.25, 0.25), alpha=False)
+            third = document[2].get_pixmap(matrix=pymupdf.Matrix(0.25, 0.25), alpha=False)
             assert first.pixel(5, 5)[0] > first.pixel(5, 5)[2]
             assert third.pixel(5, 5)[2] > third.pixel(5, 5)[0]
 
@@ -107,7 +107,7 @@ class TestPdfExporters:
 
         assert result.status == "complete"
         assert result.pages == 2
-        with fitz.open(destination) as document:
+        with pymupdf.open(destination) as document:
             assert [page.get_text().strip() for page in document] == [
                 "first source page",
                 "second source page",
@@ -244,7 +244,7 @@ class TestPdfExporters:
             )
 
         assert result.status == "complete"
-        with fitz.open(destination) as document:
+        with pymupdf.open(destination) as document:
             assert len(document) == 1
             page = document[0]
             assert page.rect.width / page.rect.height != pytest.approx(paper_width / paper_height)
