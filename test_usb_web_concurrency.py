@@ -276,6 +276,69 @@ class TestUSBWebMetadataConcurrency:
             client.close()
 
     @pytest.mark.asyncio
+    async def test_cache_invalidated_after_fast_path_check_does_not_load_on_event_loop(self):
+        class InvalidatingClient(USBWebClient):
+            def __init__(self):
+                super().__init__()
+                self.invalidate_after_check = False
+
+            def _get_cached_meta_items(self, limit):
+                cached = super()._get_cached_meta_items(limit)
+                if cached is not None and self.invalidate_after_check:
+                    self.invalidate_after_check = False
+                    self.invalidate_metadata_cache()  # invalidation lands between check and call
+                return cached
+
+        client = InvalidatingClient()
+        request_threads = []
+
+        def request(endpoint):
+            request_threads.append(threading.get_ident())
+            return _response([_entry("doc-1")])
+
+        client._request = request
+        try:
+            client.get_meta_items()  # prime the cache on the test thread
+            request_threads.clear()
+            client.invalidate_after_check = True
+            result = await client.run_method_async(client.get_meta_items)
+            assert [item.id for item in result] == ["doc-1"]
+            assert threading.get_ident() not in request_threads
+        finally:
+            client.close()
+
+    @pytest.mark.asyncio
+    async def test_metadata_cache_miss_keeps_event_loop_responsive(self):
+        client = USBWebClient()
+        load_started = threading.Event()
+        release_load = threading.Event()
+
+        def request(endpoint):
+            load_started.set()
+            assert release_load.wait(2)
+            return _response([_entry("doc-1")])
+
+        client._request = request
+        task = None
+        try:
+            task = asyncio.create_task(client.run_method_async(client.get_meta_items))
+            assert await asyncio.to_thread(load_started.wait, 1)
+            ticks = 0
+            for _ in range(3):
+                await asyncio.sleep(0.01)
+                ticks += 1
+            assert ticks == 3
+            assert not task.done()
+            release_load.set()
+            result = await asyncio.wait_for(task, 2)
+            assert [item.id for item in result] == ["doc-1"]
+        finally:
+            release_load.set()
+            if task is not None and not task.done():
+                task.cancel()
+            client.close()
+
+    @pytest.mark.asyncio
     async def test_close_and_aclose_are_idempotent(self):
         client = USBWebClient()
 
