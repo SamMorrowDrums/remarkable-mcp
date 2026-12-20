@@ -201,8 +201,11 @@ class USBWebClient:
         """Await USB operations while keeping HTTP I/O on the bounded dispatcher."""
         if func.__name__ == "get_meta_items":
             limit = args[0] if args else kwargs.get("limit")
-            if self._get_cached_meta_items(limit) is not None:
-                return func(*args, **kwargs)
+            cached = self._get_cached_meta_items(limit)
+            if cached is not None:
+                # Return the snapshot taken under the lock. Calling func here would
+                # re-check the cache and, after an invalidation, load on the loop thread.
+                return cached
             # Metadata waiters must not occupy dispatcher workers needed by
             # independent downloads. The traversal's _request calls remain bounded.
             return await asyncio.to_thread(func, *args, **kwargs)
