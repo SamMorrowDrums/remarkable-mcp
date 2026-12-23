@@ -28,6 +28,7 @@ from remarkable_mcp.api import (
 )
 from remarkable_mcp.extract import (
     extract_text_from_document_zip,
+    extract_text_from_epub,
     extract_text_from_rm_file,
     find_similar_documents,
 )
@@ -268,6 +269,33 @@ class TestHelperFunctions:
 
 class TestTextExtraction:
     """Test text extraction functions."""
+
+    def test_epub_uses_spine_order(self, tmp_path):
+        from ebooklib import epub
+
+        book = epub.EpubBook()
+        book.set_title("Reading order")
+        book.set_language("en")
+        first = epub.EpubHtml(uid="one", file_name="one.xhtml", content="<p>First</p>")
+        second = epub.EpubHtml(uid="two", file_name="two.xhtml", content="<p>Second</p>")
+        book.add_item(second)
+        book.add_item(first)
+        book.add_item(epub.EpubNcx())
+        book.spine = [first, second]
+        path = tmp_path / "book.epub"
+        epub.write_epub(str(path), book)
+
+        assert extract_text_from_epub(path) == "First\n\nSecond"
+
+    def test_epub_without_usable_spine(self, tmp_path, monkeypatch):
+        from ebooklib import epub
+
+        book = epub.EpubBook()
+        book.add_item(epub.EpubHtml(uid="one", file_name="one.xhtml", content="<p>First</p>"))
+        book.spine = [("missing", "yes")]
+        monkeypatch.setattr(epub, "read_epub", lambda *args, **kwargs: book)
+
+        assert extract_text_from_epub(tmp_path / "book.epub") == "First"
 
     def test_extract_text_from_document_zip(self, sample_zip_file):
         """Test extracting text from a zip file."""
