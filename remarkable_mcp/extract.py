@@ -325,13 +325,20 @@ def extract_text_from_epub(epub_path: Path) -> str:
         book = epub.read_epub(str(epub_path), options={"ignore_ncx": True})
         text_parts = []
 
-        for item in book.get_items():
-            if item.get_type() == ITEM_DOCUMENT:
-                soup = BeautifulSoup(item.get_content(), "html.parser")
-                # Get text, preserving some structure
-                text = soup.get_text(separator="\n", strip=True)
-                if text:
-                    text_parts.append(text)
+        # The manifest lists resources, while the spine defines reading order.
+        # Keep any unreferenced documents at the end in manifest order.
+        documents = {item.get_id(): item for item in book.get_items_of_type(ITEM_DOCUMENT)}
+        ordered = []
+        for item_id, _ in book.spine:
+            if item_id in documents:
+                ordered.append(documents.pop(item_id))
+        ordered.extend(documents.values())
+
+        for item in ordered:
+            soup = BeautifulSoup(item.get_content(), "html.parser")
+            text = soup.get_text(separator="\n", strip=True)
+            if text:
+                text_parts.append(text)
 
         return "\n\n".join(text_parts) if text_parts else ""
     except ImportError:
