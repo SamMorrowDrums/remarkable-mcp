@@ -200,11 +200,13 @@ Write operations are enabled. These tools modify your tablet's filesystem:
 - `remarkable_mkdir(folder_name, parent, defer_restart)` - Create a folder
 - `remarkable_move(document, dest_folder, defer_restart)` - Move a document/folder
 - `remarkable_rename(document, new_name, defer_restart)` - Rename a document/folder
-{delete_line_ssh}- `remarkable_author(method, ..., defer_restart)` - Author native ink/notebooks
+{delete_line_ssh}
+- `remarkable_author(method, ..., defer_restart)` - Author native ink/notebooks
 - `remarkable_refresh()` - Restart xochitl once to apply writes deferred with `defer_restart=True`
 
 ### Safety
-{delete_safety_ssh}- Concurrent writes are serialized and share one bounded xochitl refresh; every
+{delete_safety_ssh}
+- Concurrent writes are serialized and share one bounded xochitl refresh; every
   participating call waits for that refresh before returning success
 - For explicit batches, pass `defer_restart=True` to each write (or set
   `REMARKABLE_DEFER_RESTART=1`) and call `remarkable_refresh()` once at the end
@@ -249,7 +251,8 @@ and sync to all your devices:
 - `remarkable_rename(document, new_name)` - Rename a document/folder
 {delete_line_cloud}
 ### Safety
-{delete_safety_cloud}- Changes sync to your devices; use `remarkable_browse()` to verify them
+{delete_safety_cloud}
+- Changes sync to your devices; use `remarkable_browse()` to verify them
 - Run with `--read-only` to disable all write tools
 """
 

@@ -3169,6 +3169,23 @@ class TestWriteTools:
                 mcp._tool_manager._tools.pop(name, None)
             register_write_tools()
 
+    @pytest.mark.parametrize("ssh", ["1", "0"])
+    def test_instructions_have_no_template_leaks(self, ssh):
+        """Delete placeholders are always substituted, with or without the flag."""
+        from remarkable_mcp.server import _build_instructions
+
+        for disabled in ("", "1"):
+            with patch.dict(
+                os.environ,
+                {"REMARKABLE_USE_SSH": ssh, "REMARKABLE_DISABLE_DESTRUCTIVE": disabled},
+            ):
+                os.environ.pop("REMARKABLE_READ_ONLY", None)
+                text = _build_instructions()
+            assert "{delete_" not in text
+            assert ("remarkable_delete(" in text) is (disabled == "")
+            if ssh == "1":
+                assert "remarkable_author(" in text
+
     def test_no_destructive_instructions_omit_delete(self):
         """Server instructions drop delete guidance when --no-destructive is set."""
         from remarkable_mcp.server import _build_instructions
