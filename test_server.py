@@ -3221,6 +3221,11 @@ class TestWriteTools:
                 os.environ.pop("REMARKABLE_READ_ONLY", None)
                 text = _build_instructions()
             assert "{delete_" not in text
+            # The Safety heading keeps its blank line, and the disabled note
+            # sits in the write section (before OCR), not at the end.
+            assert "\n\n### Safety\n" in text
+            if disabled:
+                assert text.index("--no-destructive") < text.index("## OCR")
             assert ("remarkable_delete(" in text) is (disabled == "")
             if ssh == "1":
                 assert "remarkable_author(" in text

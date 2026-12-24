@@ -250,6 +250,7 @@ and sync to all your devices:
 - `remarkable_move(document, dest_folder)` - Move a document/folder
 - `remarkable_rename(document, new_name)` - Rename a document/folder
 {delete_line_cloud}
+
 ### Safety
 {delete_safety_cloud}
 - Changes sync to your devices; use `remarkable_browse()` to verify them
@@ -293,10 +294,13 @@ REMARKABLE_OCR_BACKEND=auto (the default) or google.
     }
     for token, text in delete_text.items():
         instructions = instructions.replace(token, text if delete_available else "")
-    if write_mode and not delete_available:
-        instructions += (
-            "\nDestructive tools are disabled (`--no-destructive`): "
-            "`remarkable_delete` is not available.\n"
+    if not delete_available:
+        # Place the note with the other write-tool guidance, not after OCR.
+        instructions = instructions.replace(
+            "- Run with `--read-only` to disable all write tools\n",
+            "- Run with `--read-only` to disable all write tools\n"
+            "- Destructive tools are disabled (`--no-destructive`): "
+            "`remarkable_delete` is not available\n",
         )
 
     return instructions
