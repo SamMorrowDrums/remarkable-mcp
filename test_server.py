@@ -322,6 +322,45 @@ class TestRemarkableStatus:
         assert "_hint" in data
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("disabled", [None, "1"])
+    @patch("remarkable_mcp.tools.get_rmapi")
+    async def test_status_reports_destructive_enabled(self, mock_get_rmapi, disabled):
+        """--no-destructive turns off only the delete capability in status."""
+        mock_client = Mock()
+        mock_get_rmapi.return_value = mock_client
+        mock_client.get_meta_items.return_value = []
+
+        env = {"REMARKABLE_DISABLE_DESTRUCTIVE": disabled} if disabled else {}
+        with patch.dict(os.environ, env):
+            if not disabled:
+                os.environ.pop("REMARKABLE_DISABLE_DESTRUCTIVE", None)
+            os.environ.pop("REMARKABLE_READ_ONLY", None)
+            result = await _call_tool("remarkable_status", {})
+        data = json.loads(result.content[0].text)
+
+        assert data["write_enabled"] is True
+        assert data["destructive_enabled"] is (disabled is None)
+        assert data["capabilities"]["delete"] is (disabled is None)
+        assert data["capabilities"]["move"] is True
+        assert data["capabilities"]["rename"] is True
+
+    @pytest.mark.asyncio
+    @patch("remarkable_mcp.tools.get_rmapi")
+    async def test_status_destructive_off_in_read_only(self, mock_get_rmapi):
+        """Read-only mode reports destructive_enabled false too."""
+        mock_client = Mock()
+        mock_get_rmapi.return_value = mock_client
+        mock_client.get_meta_items.return_value = []
+
+        with patch.dict(os.environ, {"REMARKABLE_READ_ONLY": "1"}):
+            os.environ.pop("REMARKABLE_DISABLE_DESTRUCTIVE", None)
+            result = await _call_tool("remarkable_status", {})
+        data = json.loads(result.content[0].text)
+
+        assert data["write_enabled"] is False
+        assert data["destructive_enabled"] is False
+
+    @pytest.mark.asyncio
     @patch("remarkable_mcp.tools.get_rmapi")
     async def test_status_capability_matrix(self, mock_get_rmapi):
         """Status exposes per-transport and effective capability matrices."""
@@ -3196,6 +3235,44 @@ class TestWriteTools:
         assert "remarkable_delete(" not in text
         assert "remarkable_move(" in text
         assert "--no-destructive" in text
+
+    @pytest.mark.asyncio
+    async def test_delete_guard_refuses_when_destructive_disabled(self):
+        """A registered delete still refuses, and touches nothing, once the flag is set."""
+        from remarkable_mcp.write_tools import register_write_tools
+
+        with patch.dict(os.environ, {"REMARKABLE_USE_SSH": "1"}):
+            os.environ.pop("REMARKABLE_DISABLE_DESTRUCTIVE", None)
+            register_write_tools()
+
+        try:
+            with (
+                patch("remarkable_mcp.write_tools.get_rmapi") as mock_get_rmapi,
+                patch("remarkable_mcp.write_tools._write_metadata") as mock_write_meta,
+                patch.dict(
+                    os.environ,
+                    {
+                        "REMARKABLE_USE_SSH": "1",
+                        "REMARKABLE_SKIP_CONFIRM": "1",
+                        "REMARKABLE_DISABLE_DESTRUCTIVE": "1",
+                    },
+                ),
+            ):
+                result = await _call_tool("remarkable_delete", {"document": "Test Doc"})
+                data = json.loads(result.content[0].text)
+                assert data["_error"]["type"] == "destructive_disabled"
+                mock_get_rmapi.assert_not_called()
+                mock_write_meta.assert_not_called()
+        finally:
+            for name in [
+                "remarkable_upload",
+                "remarkable_markdown_to_pdf",
+                "remarkable_mkdir",
+                "remarkable_move",
+                "remarkable_rename",
+                "remarkable_delete",
+            ]:
+                mcp._tool_manager._tools.pop(name, None)
 
     @pytest.mark.asyncio
     async def test_delete_moves_document_to_trash(self):
