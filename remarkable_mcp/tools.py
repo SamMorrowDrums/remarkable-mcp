@@ -1495,7 +1495,7 @@ async def remarkable_status() -> str:
         REMARKABLE_USE_USB_WEB,
         get_active_transport,
     )
-    from remarkable_mcp.write_tools import write_enabled
+    from remarkable_mcp.write_tools import destructive_disabled, write_enabled
 
     # Determine the *selected* transport from configuration (pre-fallback).
     if REMARKABLE_USE_LOCAL_DIR:
@@ -1575,6 +1575,7 @@ async def remarkable_status() -> str:
         },
     }
     writes_on = write_enabled()
+    destructive_on = writes_on and not destructive_disabled()
     transport = selected_transport
 
     try:
@@ -1606,7 +1607,11 @@ async def remarkable_status() -> str:
         # when not in read-only mode.
         transport_caps = capability_matrix[transport]
         effective_caps = {
-            cap: (supported if cap in ("read", "render", "export") else supported and writes_on)
+            cap: (
+                supported
+                if cap in ("read", "render", "export")
+                else supported and (destructive_on if cap == "delete" else writes_on)
+            )
             for cap, supported in transport_caps.items()
         }
 
@@ -1617,6 +1622,7 @@ async def remarkable_status() -> str:
             "status": "connected",
             "document_count": doc_count,
             "write_enabled": writes_on,
+            "destructive_enabled": destructive_on,
             "capabilities": effective_caps,
             "capabilities_by_transport": capability_matrix,
         }
@@ -1680,6 +1686,7 @@ async def remarkable_status() -> str:
             "connection": connection_info,
             "error": error_msg,
             "write_enabled": writes_on,
+            "destructive_enabled": destructive_on,
             "capabilities_by_transport": capability_matrix,
         }
 

@@ -7,6 +7,10 @@ These tools are enabled by default. Disable them (expose a read-only server) via
 - CLI flag: remarkable-mcp --read-only  (works in any transport)
 - Environment variable: REMARKABLE_READ_ONLY=1
 
+To keep writes but remove the destructive delete tool, use:
+- CLI flag: remarkable-mcp --no-destructive
+- Environment variable: REMARKABLE_DISABLE_DESTRUCTIVE=1
+
 The legacy --write flag and REMARKABLE_ENABLE_WRITE variable are still accepted
 for backward compatibility but are now no-ops (write is the default). --write and
 --read-only are mutually exclusive.
@@ -67,6 +71,15 @@ DELETE_ANNOTATIONS = ToolAnnotations(read_only_hint=False, destructive_hint=True
 def read_only_enabled() -> bool:
     """Check if read-only mode is enabled via the --read-only flag / env var."""
     return os.environ.get("REMARKABLE_READ_ONLY", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+
+
+def destructive_disabled() -> bool:
+    """Check if destructive tools (delete) are disabled via --no-destructive / env var."""
+    return os.environ.get("REMARKABLE_DISABLE_DESTRUCTIVE", "").lower() in (
         "1",
         "true",
         "yes",
@@ -2334,7 +2347,6 @@ def register_write_tools():
                     )
             return await asyncio.to_thread(_impl)
 
-        @mcp.tool(annotations=DELETE_ANNOTATIONS)
         async def remarkable_delete(
             document: str,
             defer_restart: bool = False,
@@ -2375,6 +2387,17 @@ def register_write_tools():
             - remarkable_delete("/Books/Archive/Old Draft")
             </examples>
             """
+            if destructive_disabled():
+                return make_error(
+                    error_type="destructive_disabled",
+                    message="Delete is disabled (--no-destructive).",
+                    suggestion=(
+                        "Remove the --no-destructive flag (or unset "
+                        "REMARKABLE_DISABLE_DESTRUCTIVE) and restart the server to "
+                        "enable remarkable_delete."
+                    ),
+                )
+
             error = _require_managed_write_mode()
             if error:
                 return error
@@ -2484,6 +2507,10 @@ def register_write_tools():
                     defer_restart=defer_restart,
                 )
             return await asyncio.to_thread(_impl)
+
+        # Destructive: not registered at all when --no-destructive is set.
+        if not destructive_disabled():
+            mcp.tool(annotations=DELETE_ANNOTATIONS)(remarkable_delete)
 
     async def remarkable_refresh() -> str:
         """

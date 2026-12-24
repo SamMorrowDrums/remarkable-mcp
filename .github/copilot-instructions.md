@@ -197,6 +197,7 @@ def remarkable_example(param: str) -> str:
 - `REMARKABLE_SSH_HOST`, `REMARKABLE_SSH_USER`, `REMARKABLE_SSH_PORT` - SSH target
 - `REMARKABLE_SSH_KEY` - Explicit SSH private key
 - `REMARKABLE_READ_ONLY` - Disable write tools
+- `REMARKABLE_DISABLE_DESTRUCTIVE` - Disable only the delete tool
 - `REMARKABLE_ROOT_PATH` - Scope access to one folder
 - `REMARKABLE_OCR_BACKEND` - OCR backend selection (`auto`, `google`, or `tesseract`)
 

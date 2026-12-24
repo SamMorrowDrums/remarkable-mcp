@@ -89,6 +89,12 @@ def _build_instructions() -> str:
     # Local-directory mode is unconditionally read-only (the folder is the
     # desktop app's private sync cache).
     write_mode = not read_only_mode and not local_dir_mode
+    no_destructive = os.environ.get("REMARKABLE_DISABLE_DESTRUCTIVE", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    delete_available = write_mode and not no_destructive
 
     read_only_note = "" if write_mode else " All tablet and library operations are read-only."
 
@@ -194,13 +200,11 @@ Write operations are enabled. These tools modify your tablet's filesystem:
 - `remarkable_mkdir(folder_name, parent, defer_restart)` - Create a folder
 - `remarkable_move(document, dest_folder, defer_restart)` - Move a document/folder
 - `remarkable_rename(document, new_name, defer_restart)` - Rename a document/folder
-- `remarkable_delete(document, defer_restart, permanent)` - Delete a document/folder
-- `remarkable_author(method, ..., defer_restart)` - Author native ink/notebooks
+{delete_line_ssh}- `remarkable_author(method, ..., defer_restart)` - Author native ink/notebooks
 - `remarkable_refresh()` - Restart xochitl once to apply writes deferred with `defer_restart=True`
 
 ### Safety
-- **Delete is destructive** and immediate — the MCP client should confirm with the user first
-- Concurrent writes are serialized and share one bounded xochitl refresh; every
+{delete_safety_ssh}- Concurrent writes are serialized and share one bounded xochitl refresh; every
   participating call waits for that refresh before returning success
 - For explicit batches, pass `defer_restart=True` to each write (or set
   `REMARKABLE_DEFER_RESTART=1`) and call `remarkable_refresh()` once at the end
@@ -243,11 +247,9 @@ and sync to all your devices:
 - `remarkable_mkdir(folder_name, parent)` - Create a folder
 - `remarkable_move(document, dest_folder)` - Move a document/folder
 - `remarkable_rename(document, new_name)` - Rename a document/folder
-- `remarkable_delete(document)` - Delete a document/folder (destructive)
-
+{delete_line_cloud}
 ### Safety
-- **Delete is destructive** — the MCP client should confirm with the user first
-- Changes sync to your devices; use `remarkable_browse()` to verify them
+{delete_safety_cloud}- Changes sync to your devices; use `remarkable_browse()` to verify them
 - Run with `--read-only` to disable all write tools
 """
 
@@ -269,6 +271,30 @@ Tesseract will be used for local OCR but works poorly on handwriting.
 For better handwriting recognition, configure GOOGLE_VISION_API_KEY and use
 REMARKABLE_OCR_BACKEND=auto (the default) or google.
 """
+
+    # Delete lines are templated so --no-destructive can drop them.
+    delete_text = {
+        "{delete_line_ssh}\n": (
+            "- `remarkable_delete(document, defer_restart, permanent)` - Delete a document/folder\n"
+        ),
+        "{delete_safety_ssh}\n": (
+            "- **Delete is destructive** and immediate — "
+            "the MCP client should confirm with the user first\n"
+        ),
+        "{delete_line_cloud}\n": (
+            "- `remarkable_delete(document)` - Delete a document/folder (destructive)\n"
+        ),
+        "{delete_safety_cloud}\n": (
+            "- **Delete is destructive** — the MCP client should confirm with the user first\n"
+        ),
+    }
+    for token, text in delete_text.items():
+        instructions = instructions.replace(token, text if delete_available else "")
+    if write_mode and not delete_available:
+        instructions += (
+            "\nDestructive tools are disabled (`--no-destructive`): "
+            "`remarkable_delete` is not available.\n"
+        )
 
     return instructions
 

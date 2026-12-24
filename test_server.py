@@ -3118,6 +3118,68 @@ class TestWriteTools:
             ]:
                 mcp._tool_manager._tools.pop(name, None)
 
+    def test_destructive_env_var_parsing(self):
+        """REMARKABLE_DISABLE_DESTRUCTIVE is off by default and parses truthy values."""
+        from remarkable_mcp.write_tools import destructive_disabled, write_enabled
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("REMARKABLE_DISABLE_DESTRUCTIVE", None)
+            assert destructive_disabled() is False
+            for truthy in ("1", "true", "yes"):
+                os.environ["REMARKABLE_DISABLE_DESTRUCTIVE"] = truthy
+                assert destructive_disabled() is True, truthy
+            for falsy in ("0", "", "no"):
+                os.environ["REMARKABLE_DISABLE_DESTRUCTIVE"] = falsy
+                assert destructive_disabled() is False, falsy
+            # It never disables the other write tools.
+            os.environ["REMARKABLE_DISABLE_DESTRUCTIVE"] = "1"
+            os.environ.pop("REMARKABLE_READ_ONLY", None)
+            assert write_enabled() is True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("mode_env", ["REMARKABLE_USE_SSH", None])
+    async def test_no_destructive_hides_only_delete(self, mode_env):
+        """--no-destructive unregisters remarkable_delete but keeps move/rename/upload/mkdir."""
+        from remarkable_mcp.write_tools import register_write_tools
+
+        names = [
+            "remarkable_upload",
+            "remarkable_markdown_to_pdf",
+            "remarkable_mkdir",
+            "remarkable_move",
+            "remarkable_rename",
+            "remarkable_delete",
+        ]
+        for name in names:
+            mcp._tool_manager._tools.pop(name, None)
+
+        env = {"REMARKABLE_DISABLE_DESTRUCTIVE": "1"}
+        if mode_env:
+            env[mode_env] = "1"
+        try:
+            with patch.dict(os.environ, env):
+                register_write_tools()
+            tool_names = [tool.name for tool in await _list_tools()]
+            assert "remarkable_delete" not in tool_names
+            for name in names:
+                if name != "remarkable_delete":
+                    assert name in tool_names, name
+        finally:
+            for name in names:
+                mcp._tool_manager._tools.pop(name, None)
+            register_write_tools()
+
+    def test_no_destructive_instructions_omit_delete(self):
+        """Server instructions drop delete guidance when --no-destructive is set."""
+        from remarkable_mcp.server import _build_instructions
+
+        with patch.dict(os.environ, {"REMARKABLE_DISABLE_DESTRUCTIVE": "1"}):
+            os.environ.pop("REMARKABLE_READ_ONLY", None)
+            text = _build_instructions()
+        assert "remarkable_delete(" not in text
+        assert "remarkable_move(" in text
+        assert "--no-destructive" in text
+
     @pytest.mark.asyncio
     async def test_delete_moves_document_to_trash(self):
         """SSH delete mirrors current-firmware Trash metadata semantics."""
