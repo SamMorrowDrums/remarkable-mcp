@@ -94,6 +94,11 @@ USB Web Interface Environment Variables:
   REMARKABLE_USB_HOST      USB web interface host (default: http://10.11.99.1)
   REMARKABLE_USB_TIMEOUT   Request timeout in seconds (default: 10)
 
+Write Safety Environment Variables:
+  REMARKABLE_READ_ONLY     Disable all write tools (1/true/yes)
+  REMARKABLE_DISABLE_DESTRUCTIVE
+                           Disable only destructive tools, i.e. delete (1/true/yes)
+
 Local Directory Environment Variables:
   REMARKABLE_USE_LOCAL_DIR Enable the local directory transport (1/true/yes)
   REMARKABLE_LOCAL_DIR     Data directory path (default: auto-detect the
@@ -174,6 +179,15 @@ Streamable HTTP Security:
         ),
     )
     parser.add_argument(
+        "--no-destructive",
+        action="store_true",
+        help=(
+            "Disable destructive tools (currently remarkable_delete) while keeping "
+            "other write tools such as upload, mkdir, move, and rename. Has no extra "
+            "effect together with --read-only."
+        ),
+    )
+    parser.add_argument(
         "--no-cloud-fallback",
         action="store_true",
         help=(
@@ -251,6 +265,8 @@ Streamable HTTP Security:
 
         if args.read_only:
             os.environ["REMARKABLE_READ_ONLY"] = "1"
+        if args.no_destructive:
+            os.environ["REMARKABLE_DISABLE_DESTRUCTIVE"] = "1"
         if args.no_cloud_fallback and (args.local_dir or args.usb or args.ssh):
             os.environ["REMARKABLE_DISABLE_CLOUD_FALLBACK"] = "1"
 

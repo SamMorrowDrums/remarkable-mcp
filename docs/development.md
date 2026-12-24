@@ -223,6 +223,7 @@ The workflow automatically:
 | `REMARKABLE_SSH_PORT` | SSH port (default: `22`) |
 | `REMARKABLE_SSH_KEY` | Explicit private key path |
 | `REMARKABLE_READ_ONLY` | Disable write tools |
+| `REMARKABLE_DISABLE_DESTRUCTIVE` | Disable only the delete tool |
 | `REMARKABLE_ROOT_PATH` | Scope document access to one folder |
 | `REMARKABLE_MCP_HOST` | Streamable HTTP bind address |
 | `REMARKABLE_MCP_PORT` | Streamable HTTP port |

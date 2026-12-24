@@ -285,7 +285,7 @@ read-only.
 | Cloud | One-time registration | Connect | No | No | PDF and EPUB | Yes | Yes |
 | SSH | Developer mode | No | Yes | Yes | PDF and EPUB | Yes | Yes |
 
-¹ Folder ops = create folder / move / rename / delete. Upload and folder ops are enabled by default; pass `--read-only` to expose a read-only server. Deletes move items to the trash and prompt for confirmation when your client supports elicitation, and are refused without it unless `REMARKABLE_SKIP_CONFIRM=1` is set.
+¹ Folder ops = create folder / move / rename / delete. Upload and folder ops are enabled by default; pass `--read-only` to expose a read-only server. Deletes move items to the trash and prompt for confirmation when your client supports elicitation, and are refused without it unless `REMARKABLE_SKIP_CONFIRM=1` is set. Pass `--no-destructive` to remove the delete tool while keeping the other write tools.
 
 ² The desktop app itself signs in to the reMarkable cloud to sync; local directory mode just reads whatever the app has already synced to disk.
 
@@ -663,6 +663,23 @@ Or set the environment variable:
   }
 }
 ```
+
+### Disabling Only Destructive Tools
+
+To keep upload, mkdir, move, rename and authoring but remove the delete tool, use `--no-destructive` (or `REMARKABLE_DISABLE_DESTRUCTIVE=1`):
+
+```json
+{
+  "servers": {
+    "remarkable": {
+      "command": "uvx",
+      "args": ["remarkable-mcp", "--ssh", "--no-destructive"]
+    }
+  }
+}
+```
+
+`remarkable_delete` is not registered at all, so clients never see it. `remarkable_status` reports `destructive_enabled`. With `--read-only` there are no write tools, so the flag changes nothing.
 
 > The legacy `--write` flag and `REMARKABLE_ENABLE_WRITE` variable are still accepted for backward compatibility but are now no-ops (write is the default). `--write` and `--read-only` are mutually exclusive.
 
