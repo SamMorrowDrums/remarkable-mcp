@@ -274,9 +274,35 @@ def ensure_config_dir():
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def register_and_get_token(one_time_code: str) -> str:
+def _write_private_file(path: Path, content: str) -> None:
+    """Write ``content`` to ``path`` readable and writable by the owner only.
+
+    The file is created with mode 0600 so the credential is never briefly
+    world-readable, and an existing file is tightened to 0600 before it is
+    overwritten. On Windows, POSIX modes are mostly ignored and the file
+    inherits the user profile's ACLs.
+    """
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        # os.open only applies the mode when it creates the file.
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            fd = -1
+            f.write(content)
+    finally:
+        if fd != -1:
+            os.close(fd)
+
+
+def register_and_get_token(one_time_code: str, save: bool = True) -> str:
     """
     Register with reMarkable using a one-time code and return the token.
+
+    When ``save`` is true (the default), the token is also written to
+    ``~/.rmapi`` with owner-only permissions. Pass ``save=False`` to keep it
+    off disk, for example to hand it to a secret manager and supply it later
+    through ``REMARKABLE_TOKEN``.
 
     Get a code from: https://my.remarkable.com/device/desktop/connect
     """
@@ -284,11 +310,11 @@ def register_and_get_token(one_time_code: str) -> str:
 
     try:
         token_data = register_device(one_time_code)
-
-        # Save to ~/.rmapi for compatibility
-        rmapi_file = Path.home() / ".rmapi"
         token_json = json_module.dumps(token_data)
-        rmapi_file.write_text(token_json)
+
+        if save:
+            # Save to ~/.rmapi for compatibility
+            _write_private_file(Path.home() / ".rmapi", token_json)
 
         # A new token invalidates any cached cloud client.
         reset_client_cache()

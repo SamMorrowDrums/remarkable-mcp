@@ -177,7 +177,47 @@ Go to [my.remarkable.com/device/desktop/connect](https://my.remarkable.com/devic
 uvx remarkable-mcp --register YOUR_CODE
 ```
 
-Registration saves the token to `~/.rmapi`. When your MCP client runs the server as the same user on the same machine, remarkable-mcp reads that file automatically, so you do not need to put a token in the client configuration. Set `REMARKABLE_TOKEN` only when `~/.rmapi` is unavailable, such as when the server runs under another user or on another machine.
+Registration saves the token to `~/.rmapi`, readable only by your user. When your MCP client runs the server as the same user on the same machine, remarkable-mcp reads that file automatically, so you do not need to put a token in the client configuration. Set `REMARKABLE_TOKEN` only when `~/.rmapi` is unavailable, such as when the server runs under another user or on another machine, or when you keep the token in a secret manager.
+
+<details>
+<summary>Keep the token in a secret manager instead of <code>~/.rmapi</code></summary>
+
+The token in `~/.rmapi` is stored unencrypted. To keep it off disk, register
+with `--no-save`. The token is printed to stdout, status messages go to
+stderr, and nothing is written to `~/.rmapi`:
+
+```bash
+uvx remarkable-mcp --register YOUR_CODE --no-save
+```
+
+The server reads `REMARKABLE_TOKEN` before it looks for `~/.rmapi`, and it
+never writes the token back to disk, so any tool that injects environment
+variables at launch works. With the [1Password CLI](https://developer.1password.com/docs/cli/):
+
+```bash
+op item create --category "API Credential" --title "reMarkable" --vault Private \
+  "credential=$(uvx remarkable-mcp --register YOUR_CODE --no-save)"
+```
+
+Then start the server through `op run`, which resolves the `op://` reference
+for that process only:
+
+```json
+{
+  "command": "op",
+  "args": ["run", "--", "uvx", "remarkable-mcp"],
+  "env": {
+    "REMARKABLE_TOKEN": "op://Private/reMarkable/credential"
+  }
+}
+```
+
+MCP clients start servers without a terminal, so turn on the 1Password desktop
+app's CLI integration (**Settings > Developer**) to unlock with Touch ID or
+Windows Hello. If you registered earlier without `--no-save`, delete
+`~/.rmapi` after moving its contents into your secret manager.
+
+</details>
 
 #### 3. Configure your MCP client
 
