@@ -60,6 +60,9 @@ Examples:
   # Register and get token (run once)
   uvx remarkable-mcp --register abcd1234
 
+  # Register and print the token instead of saving it (for a secret manager)
+  uvx remarkable-mcp --register abcd1234 --no-save
+
   # Run as MCP server (cloud API, write-enabled by default)
   uvx remarkable-mcp
 
@@ -123,7 +126,16 @@ Streamable HTTP Security:
     parser.add_argument(
         "--register",
         metavar="CODE",
-        help="Register with reMarkable using a one-time code and print the token",
+        help="Register with reMarkable using a one-time code and save the token to ~/.rmapi",
+    )
+    parser.add_argument(
+        "--no-save",
+        action="store_true",
+        help=(
+            "With --register: print the token to stdout instead of saving it to "
+            "~/.rmapi, so it can be stored in a secret manager and supplied "
+            "through REMARKABLE_TOKEN"
+        ),
     )
     parser.add_argument(
         "--ssh",
@@ -207,7 +219,27 @@ Streamable HTTP Security:
     if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
 
-    if args.register:
+    if args.no_save and not args.register:
+        parser.error("--no-save requires --register")
+
+    if args.register and args.no_save:
+        # Print only the token on stdout so it can be piped or captured with
+        # $(...); all status text goes to stderr.
+        from remarkable_mcp.api import register_and_get_token
+
+        try:
+            print("Registering with reMarkable...", file=sys.stderr)
+            token = register_and_get_token(args.register, save=False)
+        except Exception as e:
+            print(f"Registration failed: {e}", file=sys.stderr)
+            sys.exit(1)
+        print(
+            "Registration complete. The token was not saved to disk; store it in "
+            "your secret manager and pass it to the server as REMARKABLE_TOKEN.",
+            file=sys.stderr,
+        )
+        print(token)
+    elif args.register:
         # Registration mode - convert one-time code to token
         # Only import what's needed for registration
         from remarkable_mcp.api import register_and_get_token

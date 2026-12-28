@@ -1581,6 +1581,50 @@ class TestRegistration:
         with pytest.raises(RuntimeError, match="Registration failed"):
             register_and_get_token("invalid_code")
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+    @patch("remarkable_mcp.sync.time.sleep")
+    @patch("remarkable_mcp.sync._issue_request")
+    def test_register_saves_token_owner_only(self, mock_request, mock_sleep, monkeypatch, tmp_path):
+        """A new ~/.rmapi is created with mode 0600."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        mock_request.return_value = Mock(status_code=200, text="device_token")
+
+        register_and_get_token("test_code")
+
+        assert ((tmp_path / ".rmapi").stat().st_mode & 0o777) == 0o600
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+    @patch("remarkable_mcp.sync.time.sleep")
+    @patch("remarkable_mcp.sync._issue_request")
+    def test_register_tightens_existing_token_file(
+        self, mock_request, mock_sleep, monkeypatch, tmp_path
+    ):
+        """An existing world-readable ~/.rmapi is tightened to 0600 and overwritten."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        rmapi = tmp_path / ".rmapi"
+        rmapi.write_text("old token that is longer than the new one" * 10)
+        rmapi.chmod(0o644)
+        mock_request.return_value = Mock(status_code=200, text="device_token")
+
+        token = register_and_get_token("test_code")
+
+        assert (rmapi.stat().st_mode & 0o777) == 0o600
+        assert rmapi.read_text() == token
+
+    @patch("remarkable_mcp.sync.time.sleep")
+    @patch("remarkable_mcp.sync._issue_request")
+    def test_register_without_save_writes_nothing(
+        self, mock_request, mock_sleep, monkeypatch, tmp_path
+    ):
+        """save=False returns the token without creating ~/.rmapi."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        mock_request.return_value = Mock(status_code=200, text="device_token")
+
+        token = register_and_get_token("test_code", save=False)
+
+        assert json.loads(token)["devicetoken"] == "device_token"
+        assert not (tmp_path / ".rmapi").exists()
+
 
 # =============================================================================
 # End-to-End Tests
@@ -6941,6 +6985,48 @@ class TestCLIFlags:
         assert "~/.rmapi" in output
         assert "secret-value" not in output
         assert "REMARKABLE_TOKEN" not in output
+
+    def test_register_no_save_prints_only_token_on_stdout(self, capsys):
+        from remarkable_mcp import cli
+
+        token = '{"devicetoken": "secret-value"}'
+        with (
+            patch.object(
+                sys, "argv", ["remarkable-mcp", "--register", "one-time-code", "--no-save"]
+            ),
+            patch("remarkable_mcp.api.register_and_get_token", return_value=token) as mock_register,
+        ):
+            cli.main()
+
+        mock_register.assert_called_once_with("one-time-code", save=False)
+        captured = capsys.readouterr()
+        # stdout carries only the token so $(...) captures it cleanly.
+        assert captured.out == token + "\n"
+        assert "REMARKABLE_TOKEN" in captured.err
+        assert "secret-value" not in captured.err
+
+    def test_register_no_save_failure_exits_nonzero(self, capsys):
+        from remarkable_mcp import cli
+
+        with (
+            patch.object(sys, "argv", ["remarkable-mcp", "--register", "bad", "--no-save"]),
+            patch(
+                "remarkable_mcp.api.register_and_get_token",
+                side_effect=RuntimeError("Registration failed"),
+            ),
+        ):
+            with pytest.raises(SystemExit) as exc:
+                cli.main()
+        assert exc.value.code == 1
+        assert capsys.readouterr().out == ""
+
+    def test_no_save_requires_register(self):
+        from remarkable_mcp.cli import main
+
+        with patch.object(sys, "argv", ["remarkable-mcp", "--no-save"]):
+            with pytest.raises(SystemExit) as exc:
+                main()
+        assert exc.value.code == 2
 
     def test_write_and_read_only_mutually_exclusive(self):
         """Passing both --write and --read-only is an argparse error (exit 2)."""
