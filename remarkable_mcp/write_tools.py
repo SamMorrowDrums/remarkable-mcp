@@ -61,6 +61,7 @@ UPLOAD_ANNOTATIONS = WRITE_ANNOTATIONS
 MKDIR_ANNOTATIONS = WRITE_ANNOTATIONS
 MOVE_ANNOTATIONS = WRITE_ANNOTATIONS
 RENAME_ANNOTATIONS = WRITE_ANNOTATIONS
+FAVORITE_ANNOTATIONS = WRITE_ANNOTATIONS
 DELETE_ANNOTATIONS = ToolAnnotations(read_only_hint=False, destructive_hint=True)
 
 
@@ -1144,6 +1145,28 @@ def _cloud_rename(document: str, new_name: str) -> str:
             "transport": "cloud",
         },
         "Document renamed in the reMarkable cloud. Use remarkable_browse() to verify.",
+    )
+
+
+def _cloud_favorite(document: str, favorite: bool) -> str:
+    """Add a document or folder to Favorites in the cloud, or remove it."""
+    client = get_rmapi()
+    collection = client.get_meta_items()
+    items_by_id = get_items_by_id(collection)
+
+    target = _resolve_document(document, collection, items_by_id)
+    if not target:
+        return _document_not_found(document, collection, items_by_id)
+
+    client.set_pinned(target.ID, favorite)
+    _invalidate_client_cache(client)
+    return make_response(
+        {
+            "document": target.VissibleName,
+            "favorite": favorite,
+            "transport": "cloud",
+        },
+        "Favorites updated in the reMarkable cloud.",
     )
 
 
@@ -2329,6 +2352,97 @@ def register_write_tools():
                     return await _run_ssh_tool_operation(
                         ssh_client,
                         "rename",
+                        _impl,
+                        defer_restart=defer_restart,
+                    )
+            return await asyncio.to_thread(_impl)
+
+        @mcp.tool(annotations=FAVORITE_ANNOTATIONS)
+        async def remarkable_favorite(
+            document: str,
+            favorite: bool = True,
+            defer_restart: bool = False,
+        ) -> str:
+            """
+            <usecase>Add a document or folder to Favorites, or remove it.</usecase>
+            <instructions>
+            Favorites appear under the star filter on the tablet and in the reMarkable apps.
+            Find the document name with remarkable_browse() first.
+
+            Works in cloud and SSH modes (default; --read-only disables). Not available over the
+            USB web interface.
+            </instructions>
+            <parameters>
+            - document: Name or path of the document/folder
+            - favorite: True to add to Favorites (default), False to remove
+            - defer_restart: SSH only. Skip the xochitl restart so a batch of
+              writes can refresh once via remarkable_refresh() instead of once
+              per write. Sets "refresh_pending": true. Ignored in cloud mode.
+            </parameters>
+            <examples>
+            - remarkable_favorite("Meeting Notes")
+            - remarkable_favorite("/Work/Final Report", favorite=False)
+            </examples>
+            """
+
+            def _impl() -> str:
+                error = _require_managed_write_mode()
+                if error:
+                    return error
+
+                if _is_cloud_mode():
+                    return _cloud_favorite(document, favorite)
+
+                try:
+                    ssh_client = _get_ssh_client()
+                    collection = ssh_client.get_meta_items()
+                    items_by_id = get_items_by_id(collection)
+
+                    # Find the document
+                    target = _resolve_document(document, collection, items_by_id)
+                    if not target:
+                        return _document_not_found(document, collection, items_by_id)
+
+                    # Read existing metadata
+                    meta_content = ssh_client._scp_download(f"{XOCHITL_PATH}/{target.ID}.metadata")
+                    metadata = json.loads(meta_content.decode("utf-8"))
+
+                    metadata["pinned"] = favorite
+                    metadata["lastModified"] = str(int(time.time() * 1000))
+                    metadata["metadatamodified"] = True
+                    _write_metadata(ssh_client, target.ID, metadata)
+
+                    # Restart xochitl (unless deferred for a batch)
+                    restarted = _maybe_restart_xochitl(ssh_client, defer_restart)
+
+                    target.pinned = favorite
+                    target.last_modified = datetime.now()
+                    _update_deferred_ssh_cache(ssh_client, restarted, document=target)
+
+                    return make_response(
+                        {
+                            "document": target.VissibleName,
+                            "favorite": favorite,
+                            "refresh_pending": not restarted,
+                        },
+                        _write_result_message(restarted, "Favorites updated."),
+                    )
+
+                except SSHReliabilityError:
+                    raise
+                except Exception as e:
+                    return make_error(
+                        error_type="favorite_failed",
+                        message=f"Failed to update Favorites: {e}",
+                        suggestion="Check SSH connection and try again.",
+                    )
+
+            if _is_ssh_mode():
+                ssh_client = _get_ssh_client()
+                if isinstance(ssh_client, SSHClient):
+                    return await _run_ssh_tool_operation(
+                        ssh_client,
+                        "favorite",
                         _impl,
                         defer_restart=defer_restart,
                     )

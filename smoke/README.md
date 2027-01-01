@@ -55,7 +55,7 @@ tool visibility changes.
 | ---- | :---: | :---: | :-----: | :-: |
 | `remarkable_status` / `browse` / `recent` / `search` / `read` / `image` / `canvas` | PASS | PASS | PASS | PASS |
 | `remarkable_upload` | **N/A** | PASS | PASS | PASS |
-| `remarkable_mkdir` / `rename` / `move` / `delete` | **N/A** | PASS | **N/A** | PASS |
+| `remarkable_mkdir` / `rename` / `favorite` / `move` / `delete` | **N/A** | PASS | **N/A** | PASS |
 | `remarkable_author` | **N/A** | **N/A** | **N/A** | PASS |
 
 USB web is read + render + upload only. It preserves the uploaded filename but

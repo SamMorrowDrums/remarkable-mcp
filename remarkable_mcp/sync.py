@@ -994,6 +994,18 @@ class RemarkableClient:
 
         self._sync_root(mutate)
 
+    def set_pinned(self, doc_id: str, pinned: bool) -> None:
+        """Add a document or folder to Favorites, or remove it."""
+
+        def apply(meta):
+            meta["pinned"] = pinned
+
+        def mutate(entries):
+            entry = self._require_entry(entries, doc_id)
+            return self._replace_root_entry(entries, self._mutate_doc_metadata(entry, apply))
+
+        self._sync_root(mutate)
+
     def move(self, doc_id: str, new_parent_id: str) -> None:
         """Move a document or folder under a new parent ("" = root)."""
 

@@ -94,6 +94,7 @@ ALL_TOOLS = [
     "remarkable_upload",
     "remarkable_mkdir",
     "remarkable_rename",
+    "remarkable_favorite",
     "remarkable_move",
     "remarkable_author",
     "remarkable_refresh",
@@ -113,6 +114,7 @@ WRITE_TOOLS = {
     "remarkable_upload",
     "remarkable_mkdir",
     "remarkable_rename",
+    "remarkable_favorite",
     "remarkable_move",
     "remarkable_author",
     "remarkable_refresh",
@@ -847,6 +849,24 @@ async def run_write_phase(session, mode, rec, registered):
                     created = [(k, renamed_path if k == "doc" else p) for k, p in created]
             else:
                 rec.record(mode, "remarkable_rename", SKIP, "no uploaded document to rename")
+
+        # --- favorite ----------------------------------------------------
+        if "remarkable_favorite" in registered:
+            doc_entry = next((p for k, p in created if k == "doc"), None)
+            if doc_entry:
+                favorite_args = {"document": doc_entry}
+                if is_ssh:
+                    favorite_args["defer_restart"] = True
+                payload, is_err, exc = await call_tool(
+                    session,
+                    "remarkable_favorite",
+                    favorite_args,
+                    TIMEOUTS["_default"],
+                )
+                state, note = classify_ok(payload, is_err, exc)
+                rec.record(mode, "remarkable_favorite", state, note)
+            else:
+                rec.record(mode, "remarkable_favorite", SKIP, "no uploaded document to favorite")
 
         # --- move --------------------------------------------------------
         if "remarkable_move" in registered:

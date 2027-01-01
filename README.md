@@ -675,6 +675,7 @@ Or set the environment variable:
 | `remarkable_mkdir(folder_name, parent, defer_restart)` | Create a new folder (cloud and SSH) |
 | `remarkable_move(document, dest_folder, defer_restart)` | Move a document or folder (cloud and SSH) |
 | `remarkable_rename(document, new_name, defer_restart)` | Rename a document or folder (cloud and SSH) |
+| `remarkable_favorite(document, favorite, defer_restart)` | Add a document or folder to Favorites, or remove it (cloud and SSH) |
 | `remarkable_delete(document, defer_restart, permanent)` | Move a document/folder to Trash; SSH can permanently remove it with `permanent=True` |
 | `remarkable_refresh()` | Safely restart `xochitl` once to apply pending writes made with `defer_restart=True`; no-op after this process has confirmed a clean state — **SSH only** |
 | `remarkable_author(method, ..., defer_restart)` | Author native ink and notebooks — `draw` (append strokes), `add_page` (append a blank notebook page), `create_document` (new notebook) — **SSH only** |
@@ -713,6 +714,9 @@ remarkable_move("Meeting Notes", "/Archive/2024 Archive")
 
 # Rename a document
 remarkable_rename("Untitled", "Q4 Planning Notes")
+
+# Add to Favorites
+remarkable_favorite("Q4 Planning Notes")
 
 # Delete (destructive; confirms via elicitation when supported)
 remarkable_delete("Old Draft")

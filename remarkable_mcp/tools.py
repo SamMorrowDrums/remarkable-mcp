@@ -1472,15 +1472,15 @@ async def remarkable_status() -> str:
     Capability notes:
     - Export is available in every transport and creates only a bounded temporary
       local resource; it never modifies the tablet.
-    - Cloud (default): full read/render/export/upload/mkdir/move/rename/delete — no device
+    - Cloud (default): full read/render/export/upload/mkdir/move/rename/favorite/delete — no device
       needed, works from anywhere your token is valid.
     - SSH: full capabilities over a local/USB connection to the tablet.
     - USB web: read, render, export, and upload (to root) only — the tablet's USB web
-      interface firmware exposes no folder/move/rename/delete endpoints. For full
+      interface firmware exposes no folder/move/rename/favorite/delete endpoints. For full
       write parity over a USB cable, use SSH mode pointed at the USB IP.
     - Local directory: fully offline read/render/export access to the desktop app's sync
       cache. Strictly read-only to avoid corrupting app-managed state.
-    Write tools (upload/mkdir/move/rename/delete) are enabled by default; run
+    Write tools (upload/mkdir/move/rename/favorite/delete) are enabled by default; run
     with --read-only (or REMARKABLE_READ_ONLY=1) to expose a read-only server.
     </instructions>
     <examples>
@@ -1539,6 +1539,7 @@ async def remarkable_status() -> str:
             "mkdir": True,
             "move": True,
             "rename": True,
+            "favorite": True,
             "delete": True,
         },
         "ssh": {
@@ -1549,6 +1550,7 @@ async def remarkable_status() -> str:
             "mkdir": True,
             "move": True,
             "rename": True,
+            "favorite": True,
             "delete": True,
         },
         "usb-web": {
@@ -1559,6 +1561,7 @@ async def remarkable_status() -> str:
             "mkdir": False,
             "move": False,
             "rename": False,
+            "favorite": False,
             "delete": False,
         },
         # Local directory is strictly read-only: the folder is the desktop
@@ -1571,6 +1574,7 @@ async def remarkable_status() -> str:
             "mkdir": False,
             "move": False,
             "rename": False,
+            "favorite": False,
             "delete": False,
         },
     }
@@ -1646,7 +1650,7 @@ async def remarkable_status() -> str:
             if transport == "usb-web":
                 hint_parts.append(
                     "Write is enabled, but the USB web interface only supports upload "
-                    "(to root). For mkdir/move/rename/delete over USB, use SSH mode."
+                    "(to root). For mkdir/move/rename/favorite/delete over USB, use SSH mode."
                 )
             else:
                 hint_parts.append(

@@ -132,13 +132,13 @@ class TestMCPServerInitialization:
 
     @pytest.mark.asyncio
     async def test_tools_count(self):
-        """Cloud default: 7 read/export tools + always-on canvas + 6 write tools.
+        """Cloud default: 7 read/export tools + always-on canvas + 7 write tools.
 
         ``remarkable_author`` is SSH-only and therefore hidden in cloud mode, so
-        the default cloud surface is 14 tools.
+        the default cloud surface is 15 tools.
         """
         tools = await _list_tools()
-        assert len(tools) == 14, f"Expected 14 tools, got {len(tools)}"
+        assert len(tools) == 15, f"Expected 15 tools, got {len(tools)}"
 
     @pytest.mark.asyncio
     async def test_tool_schemas(self):
@@ -346,12 +346,18 @@ class TestRemarkableStatus:
             assert caps["export"] is True
         # Cloud and SSH have full write surface; USB web is upload-only.
         for mode in ("cloud", "ssh"):
-            assert all(matrix[mode][op] for op in ("upload", "mkdir", "move", "rename", "delete"))
+            assert all(
+                matrix[mode][op]
+                for op in ("upload", "mkdir", "move", "rename", "favorite", "delete")
+            )
         assert matrix["usb-web"]["upload"] is True
-        assert not any(matrix["usb-web"][op] for op in ("mkdir", "move", "rename", "delete"))
+        assert not any(
+            matrix["usb-web"][op] for op in ("mkdir", "move", "rename", "favorite", "delete")
+        )
         # Local directory is strictly read-only.
         assert not any(
-            matrix["local-dir"][op] for op in ("upload", "mkdir", "move", "rename", "delete")
+            matrix["local-dir"][op]
+            for op in ("upload", "mkdir", "move", "rename", "favorite", "delete")
         )
 
         # Effective capabilities always cover read/render/export.
@@ -1600,7 +1606,7 @@ class TestE2E:
         """Test that server can list all tools (e2e)."""
         tools = await _list_tools()
 
-        assert len(tools) == 14
+        assert len(tools) == 15
 
         # Check each tool has required properties and starts with remarkable_
         for tool in tools:
@@ -3072,6 +3078,7 @@ class TestWriteTools:
             "remarkable_mkdir",
             "remarkable_move",
             "remarkable_rename",
+            "remarkable_favorite",
             "remarkable_delete",
         ]
 
@@ -3101,6 +3108,7 @@ class TestWriteTools:
                 "remarkable_mkdir",
                 "remarkable_move",
                 "remarkable_rename",
+                "remarkable_favorite",
                 "remarkable_delete",
             ]
 
@@ -3114,6 +3122,7 @@ class TestWriteTools:
                 "remarkable_mkdir",
                 "remarkable_move",
                 "remarkable_rename",
+                "remarkable_favorite",
                 "remarkable_delete",
             ]:
                 mcp._tool_manager._tools.pop(name, None)
@@ -3194,6 +3203,7 @@ class TestWriteTools:
                 "remarkable_mkdir",
                 "remarkable_move",
                 "remarkable_rename",
+                "remarkable_favorite",
                 "remarkable_delete",
             ]:
                 mcp._tool_manager._tools.pop(name, None)
@@ -3250,6 +3260,7 @@ class TestWriteTools:
                 "remarkable_mkdir",
                 "remarkable_move",
                 "remarkable_rename",
+                "remarkable_favorite",
                 "remarkable_delete",
             ]:
                 mcp._tool_manager._tools.pop(name, None)
@@ -3307,6 +3318,7 @@ class TestWriteTools:
                 "remarkable_mkdir",
                 "remarkable_move",
                 "remarkable_rename",
+                "remarkable_favorite",
                 "remarkable_delete",
             ]:
                 mcp._tool_manager._tools.pop(name, None)
@@ -3328,6 +3340,7 @@ class TestWriteTools:
                 assert "remarkable_mkdir" in names
                 assert "remarkable_move" in names
                 assert "remarkable_rename" in names
+                assert "remarkable_favorite" in names
                 assert "remarkable_delete" in names
             finally:
                 for name in [
@@ -3335,6 +3348,7 @@ class TestWriteTools:
                     "remarkable_mkdir",
                     "remarkable_move",
                     "remarkable_rename",
+                    "remarkable_favorite",
                     "remarkable_delete",
                 ]:
                     mcp._tool_manager._tools.pop(name, None)
@@ -3359,6 +3373,7 @@ class TestWriteTools:
                     "remarkable_mkdir",
                     "remarkable_move",
                     "remarkable_rename",
+                    "remarkable_favorite",
                     "remarkable_delete",
                 )
             ]
@@ -3372,6 +3387,7 @@ class TestWriteTools:
                 "remarkable_mkdir",
                 "remarkable_move",
                 "remarkable_rename",
+                "remarkable_favorite",
                 "remarkable_delete",
             ]:
                 mcp._tool_manager._tools.pop(name, None)
@@ -3420,6 +3436,7 @@ class TestWriteTools:
                     "remarkable_mkdir",
                     "remarkable_move",
                     "remarkable_rename",
+                    "remarkable_favorite",
                     "remarkable_delete",
                 ]:
                     mcp._tool_manager._tools.pop(name, None)
@@ -3440,6 +3457,7 @@ class TestWriteTools:
                 assert "remarkable_mkdir" not in names
                 assert "remarkable_move" not in names
                 assert "remarkable_rename" not in names
+                assert "remarkable_favorite" not in names
                 assert "remarkable_delete" not in names
             finally:
                 for name in [
@@ -3447,6 +3465,7 @@ class TestWriteTools:
                     "remarkable_mkdir",
                     "remarkable_move",
                     "remarkable_rename",
+                    "remarkable_favorite",
                     "remarkable_delete",
                 ]:
                     mcp._tool_manager._tools.pop(name, None)
@@ -3485,6 +3504,7 @@ class TestWriteTools:
                     "remarkable_mkdir",
                     "remarkable_move",
                     "remarkable_rename",
+                    "remarkable_favorite",
                     "remarkable_delete",
                 ]:
                     mcp._tool_manager._tools.pop(name, None)
@@ -3764,6 +3784,7 @@ class TestCloudWriteDispatch:
             "remarkable_mkdir",
             "remarkable_move",
             "remarkable_rename",
+            "remarkable_favorite",
             "remarkable_delete",
         ]:
             mcp._tool_manager._tools.pop(name, None)
@@ -3809,6 +3830,80 @@ class TestCloudWriteDispatch:
                 assert data["renamed"] is True
                 assert data["transport"] == "cloud"
                 client.rename.assert_called_once_with("doc-1", "New Name")
+            finally:
+                self._cleanup()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("arguments", "expected"), [({}, True), ({"favorite": False}, False)])
+    async def test_cloud_favorite_dispatch(self, arguments, expected):
+        from remarkable_mcp.write_tools import register_write_tools
+
+        with patch.dict(os.environ, self._cloud_env(), clear=True):
+            register_write_tools()
+            try:
+                target = self._make_item("doc-1", "Report")
+                client = Mock(spec=["get_meta_items", "set_pinned"])
+                client.get_meta_items.return_value = [target]
+                with patch("remarkable_mcp.write_tools.get_rmapi", return_value=client):
+                    result = await _call_tool(
+                        "remarkable_favorite", {"document": "Report", **arguments}
+                    )
+                data = json.loads(result.content[0].text)
+                assert data["favorite"] is expected
+                assert data["transport"] == "cloud"
+                client.set_pinned.assert_called_once_with("doc-1", expected)
+            finally:
+                self._cleanup()
+
+    def test_cloud_set_pinned_only_touches_the_target(self):
+        from remarkable_mcp.sync import RemarkableClient
+
+        metadata = {"visibleName": "Report", "pinned": False, "parent": "folder"}
+        entries = [{"id": "doc-1"}, {"id": "doc-2"}]
+        client = RemarkableClient.__new__(RemarkableClient)
+
+        def mutate_metadata(entry, apply):
+            apply(metadata)
+            return {**entry, "hash": "new"}
+
+        client._mutate_doc_metadata = mutate_metadata
+        client._sync_root = lambda mutate: entries.__setitem__(slice(None), mutate(entries))
+
+        client.set_pinned("doc-1", True)
+
+        assert metadata == {"visibleName": "Report", "pinned": True, "parent": "folder"}
+        assert entries == [{"id": "doc-1", "hash": "new"}, {"id": "doc-2"}]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("favorite", [True, False])
+    async def test_ssh_favorite_preserves_other_metadata(self, favorite):
+        from remarkable_mcp.write_tools import register_write_tools
+
+        with patch.dict(os.environ, {"REMARKABLE_USE_SSH": "1"}):
+            register_write_tools()
+            try:
+                client = Mock(spec=["get_meta_items", "_scp_download"])
+                client.get_meta_items.return_value = [self._make_item("doc-1", "Report")]
+                client._scp_download.return_value = json.dumps(
+                    {"visibleName": "Report", "parent": "folder", "pinned": not favorite}
+                ).encode()
+                with (
+                    patch("remarkable_mcp.write_tools.get_rmapi", return_value=client),
+                    patch("remarkable_mcp.write_tools._write_metadata") as write_metadata,
+                    patch("remarkable_mcp.write_tools._maybe_restart_xochitl", return_value=False),
+                ):
+                    result = await _call_tool(
+                        "remarkable_favorite",
+                        {"document": "Report", "favorite": favorite, "defer_restart": True},
+                    )
+                data = json.loads(result.content[0].text)
+                assert data["favorite"] is favorite
+                assert data["refresh_pending"] is True
+                written = write_metadata.call_args[0][2]
+                assert written["pinned"] is favorite
+                assert written["metadatamodified"] is True
+                assert written["visibleName"] == "Report"
+                assert written["parent"] == "folder"
             finally:
                 self._cleanup()
 
@@ -4046,6 +4141,7 @@ class TestCloudWriteDispatch:
         [
             ("remarkable_delete", {}, "delete"),
             ("remarkable_rename", {"new_name": "Renamed"}, "rename"),
+            ("remarkable_favorite", {}, "set_pinned"),
             ("remarkable_move", {"dest_folder": "/"}, "move"),
         ],
     )
@@ -8037,6 +8133,7 @@ class TestDeferRestart:
         "remarkable_mkdir",
         "remarkable_move",
         "remarkable_rename",
+        "remarkable_favorite",
         "remarkable_delete",
         "remarkable_refresh",
         "remarkable_author",
